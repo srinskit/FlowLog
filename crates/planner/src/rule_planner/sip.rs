@@ -371,7 +371,7 @@ impl RulePlanner {
     fn hash_key_expression(keys: &[ArithmeticPos]) -> ArithmeticPos {
         ArithmeticPos::new(
             FactorPos::FnCall {
-                name: "hash".to_string(),
+                name: "cmpt_1_128".to_string(),
                 args: keys.to_vec(),
             },
             vec![],
