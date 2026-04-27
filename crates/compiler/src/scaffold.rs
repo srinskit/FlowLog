@@ -148,6 +148,17 @@ impl Compiler {
             deps["timely"] = "0.28".into();
             deps["differential-dataflow"] = "0.21".into();
             deps["mimalloc"] = "0.1".into();
+            
+            {
+                let mut xxh_tbl = toml_edit::InlineTable::new();
+                xxh_tbl.insert("version", "0.8".into());
+                let mut features = toml_edit::Array::new();
+                features.push("xxh3");
+                let mut features = toml_edit::Array::new();
+                features.push("xxh3");
+                xxh_tbl.insert("features", toml_edit::Value::Array(features));
+                deps["xxhash-rust"] = toml_edit::value(xxh_tbl);
+            }
 
             if self.imports.needs_memchr() {
                 deps["memchr"] = "2".into();

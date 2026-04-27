@@ -31,7 +31,7 @@ use tracing::debug;
 // =========================================================================
 impl RulePlanner {
     /// Entry point for applying SIP optimizations to the current rule plan.
-    pub fn apply_sip(&mut self, catalog: &mut Catalog, use_approx_sip: bool) {
+    pub fn apply_sip(&mut self, catalog: &mut Catalog, use_approx_sip: bool, width: i32) {
         let positive_atom_numbers = catalog.positive_atom_number();
 
         // Only apply SIP if there are at least 3 positive atoms
@@ -47,7 +47,7 @@ impl RulePlanner {
                         );
                         self.apply_sip_premaps(catalog, (left_atom_idx, right_atom_idx));
                         if use_approx_sip {
-                            self.apply_sip_projection_approx_semijoin(catalog, left_atom_idx, right_atom_idx);
+                            self.apply_sip_projection_approx_semijoin(catalog, left_atom_idx, right_atom_idx, width);
                         } else {
                             self.apply_sip_projection_semijoin(catalog, left_atom_idx, right_atom_idx);
                         }
@@ -68,7 +68,7 @@ impl RulePlanner {
                         );
                         self.apply_sip_premaps(catalog, (left_atom_idx, right_atom_idx));
                         if use_approx_sip {
-                            self.apply_sip_projection_approx_semijoin(catalog, left_atom_idx, right_atom_idx);
+                            self.apply_sip_projection_approx_semijoin(catalog, left_atom_idx, right_atom_idx, width);
                         } else {
                             self.apply_sip_projection_semijoin(catalog, left_atom_idx, right_atom_idx);
                         }
@@ -205,16 +205,19 @@ impl RulePlanner {
         catalog: &mut Catalog,
         lhs_pos_idx: usize,
         rhs_pos_idx: usize,
+        width: i32
     ) {
         let originals = catalog.original_atom_fingerprints();
 
         // Atom metadata
         let left_fp = catalog.positive_atom_fingerprint(lhs_pos_idx);
         let left_arg_sigs = catalog.positive_atom_argument_signature(lhs_pos_idx);
+        let left_is_original = originals.contains(&left_fp);
 
         let right_fp = catalog.positive_atom_fingerprint(rhs_pos_idx);
         let right_atom_sig = AtomSignature::new(true, rhs_pos_idx);
         let right_arg_sigs = catalog.positive_atom_argument_signature(rhs_pos_idx);
+        let right_is_original = originals.contains(&right_fp);
 
         debug!("left_fp: {:x}", left_fp);
         debug!("right_fp: {:x}", right_fp);
@@ -225,16 +228,37 @@ impl RulePlanner {
 
         Self::trace_sip_partitions(catalog, &lhs_keys, &lhs_vals, &rhs_vals);
 
+        assert!(lhs_keys.len() == 1, "> 1 key-arity not supported");
+
+        // Reusable closure: remap a slice of ArithmeticPos to new per-position signatures.
+        // `offset` shifts the position index (used to place vals after keys).
+        let remap = |slice: &[ArithmeticPos], offset: usize| -> Vec<ArithmeticPos> {
+            slice
+                .iter()
+                .enumerate()
+                .map(|(idx, pos)| {
+                    let sig = pos
+                        .signatures()
+                        .first()
+                        .copied()
+                        .expect("fncall key must contain at least one variable");
+                    ArithmeticPos::from_var_signature(
+                        AtomArgumentSignature::new(*sig.atom_signature(), idx + offset),
+                    )
+                })
+                .collect()
+        };
+
         // ---- Step 1: Project LHS → single hashed join key ----
-        let lhs_hash_key = Self::hash_key_expression(&lhs_keys);
+        let lhs_hash_key = Self::hash_key_expression(&lhs_keys, width);
 
         let next_idx = self.transformation_infos.len();
         self.insert_consumer(originals, left_fp, next_idx);
 
         let lhs_hmap_tx = TransformationInfo::kv_to_kv(
             left_fp,
-            originals.contains(&left_fp),
-            KeyValueLayout::new(lhs_keys.clone(), lhs_vals),
+            left_is_original,
+            KeyValueLayout::new(lhs_keys, lhs_vals),
             KeyValueLayout::new(vec![lhs_hash_key.clone()], vec![]),
             KvPredicates::default(),
         )
@@ -246,18 +270,18 @@ impl RulePlanner {
         debug!("lhs_hmap_idx: {:?}", next_idx);
 
         // ---- Step 2: Project RHS → hashed join key + RHS payload ----
-        let rhs_hash_key = Self::hash_key_expression(&rhs_keys);
-        let mut rhs_kv = Vec::new();
-        for sig in right_arg_sigs {
-            rhs_kv.push(ArithmeticPos::from_var_signature(*sig))
-        }
+        let rhs_hash_key = Self::hash_key_expression(&rhs_keys, width);
+        let rhs_kv: Vec<ArithmeticPos> = right_arg_sigs
+            .iter()
+            .map(|sig| ArithmeticPos::from_var_signature(*sig))
+            .collect();
 
         let next_idx = self.transformation_infos.len();
         self.insert_consumer(originals, right_fp, next_idx);
         let rhs_hmap_tx = TransformationInfo::kv_to_kv(
             right_fp,
-            originals.contains(&right_fp),
-            KeyValueLayout::new(rhs_keys.clone(), rhs_vals.clone()),
+            right_is_original,
+            KeyValueLayout::new(rhs_keys, rhs_vals),
             KeyValueLayout::new(vec![rhs_hash_key.clone()], rhs_kv.clone()),
             KvPredicates::default(),
         )
@@ -273,58 +297,17 @@ impl RulePlanner {
         self.insert_consumer(originals, lhs_hmap_fp, next_idx);
         self.insert_consumer(originals, rhs_hmap_fp, next_idx);
 
-        let pre_join_lhs_key = vec![lhs_hash_key.clone()];
-        let pre_join_rhs_key = vec![rhs_hash_key.clone()];
-        let pre_join_rhs_vals = rhs_kv.clone();
-
-        let lhs_new_keys: Vec<ArithmeticPos> = pre_join_lhs_key
-            .iter()
-            .enumerate()
-            .map(|(idx, pos)| {
-                let binding = pos
-                    .signatures();
-                let sig = binding
-                    .first()
-                    .expect("fncall key must contain at least one variable");
-                let new_sig = AtomArgumentSignature::new(*sig.atom_signature(), idx);
-                ArithmeticPos::from_var_signature(new_sig)
-            })
-            .collect();
-
-        let rhs_new_keys: Vec<ArithmeticPos> = pre_join_rhs_key
-            .iter()
-            .enumerate()
-            .map(|(idx, pos)| {
-                let binding = pos
-                    .signatures();
-                let sig = binding
-                    .first()
-                    .expect("fncall key must contain at least one variable");
-                let new_sig = AtomArgumentSignature::new(*sig.atom_signature(), idx);
-                ArithmeticPos::from_var_signature(new_sig)
-            })
-            .collect();
-
-        let rhs_new_vals: Vec<ArithmeticPos> = pre_join_rhs_vals
-            .iter()
-            .enumerate()
-            .map(|(idx, pos)| {
-                let binding = pos
-                    .signatures();
-                let sig = binding
-                    .first()
-                    .expect("fncall key must contain at least one variable");
-                let new_sig = AtomArgumentSignature::new(*sig.atom_signature(), idx + 1);
-                ArithmeticPos::from_var_signature(new_sig)
-            })
-            .collect();
+        let lhs_new_keys = remap(std::slice::from_ref(&lhs_hash_key), 0);
+        let rhs_new_keys = remap(std::slice::from_ref(&rhs_hash_key), 0);
+        // vals occupy positions 1.. (after the single hash key)
+        let rhs_new_vals = remap(&rhs_kv, 1);
 
         let semijoin_tx = TransformationInfo::join_to_kv(
             lhs_hmap_fp,
             rhs_hmap_fp,
             KeyValueLayout::new(lhs_new_keys, vec![]),
             KeyValueLayout::new(rhs_new_keys, rhs_new_vals.clone()),
-            KeyValueLayout::new(vec![], rhs_new_vals.clone()),
+            KeyValueLayout::new(vec![], rhs_new_vals),
             JoinPredicates::default(),
         );
         let semijoin_fp = semijoin_tx.output_info_fp();
@@ -339,22 +322,9 @@ impl RulePlanner {
         debug!("semijoin_fp: {:x}", semijoin_fp);
         debug!("semijoin_idx: {:?}", next_idx);
 
-        let rhs_new_vals: Vec<ArithmeticPos> = rhs_new_vals
-            .iter()
-            .enumerate()
-            .map(|(idx, pos)| {
-                let binding = pos
-                    .signatures();
-                let sig = binding
-                    .first()
-                    .expect("fncall key must contain at least one variable");
-                let new_sig = AtomArgumentSignature::new(*sig.atom_signature(), idx);
-                ArithmeticPos::from_var_signature(new_sig)
-            })
-            .collect();
-
         // Replace the RHS atom in the catalog with the filtered version.
-        let new_arguments_list = rhs_new_vals
+        // The semijoin output has no key, only vals at positions 0..
+        let new_arguments_list = rhs_kv
             .iter()
             .map(|pos| pos.init().as_var_signature().unwrap())
             .cloned()
@@ -368,10 +338,10 @@ impl RulePlanner {
         );
     }
 
-    fn hash_key_expression(keys: &[ArithmeticPos]) -> ArithmeticPos {
+    fn hash_key_expression(keys: &[ArithmeticPos], bits: i32) -> ArithmeticPos {
         ArithmeticPos::new(
             FactorPos::FnCall {
-                name: "cmpt_1_128".to_string(),
+                name: format!("cmpt_1_{}", bits),
                 args: keys.to_vec(),
             },
             vec![],

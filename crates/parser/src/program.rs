@@ -154,7 +154,8 @@ impl Program {
         let source = fs::read_to_string(file_path)
             .unwrap_or_else(|_| panic!("Parser error: failed to read '{}'", path));
         let base_dir = file_path.parent().unwrap_or(Path::new("."));
-        let source = source + ".extern fn cmpt_1_128(x: int32) -> int32\n";
+        let source = source + ".extern fn cmpt_1_14(x: int32) -> int32\n";
+        let source = source + ".extern fn cmpt_1_10(x: int32) -> int32\n";
         let mut in_progress = HashSet::new();
         let mut completed = HashSet::new();
         let combined = resolve_includes(&source, base_dir, &mut in_progress, &mut completed);

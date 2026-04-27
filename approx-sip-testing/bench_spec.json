@@ -1,0 +1,152 @@
+{
+    "workers": [8],
+    "timeout": 600,
+    "sip_modes": [null, [0, 0], [1, 10], [1, 14]],
+    "program_root": "./programs", 
+    "dataset_root": "/mydata/datalog", 
+    "logs": "./logs",
+    "run_alt_plans": true,
+    "programs": [
+        {
+            "name": "DOOP",
+            "path": "xalan.dl",
+            "dataset_dir": "pl/doop",
+            "datasets": ["xalan"],
+            "exclude": true
+        },
+        {
+            "name": "DOOP",
+            "path": "batik.dl",
+            "dataset_dir": "pl/doop",
+            "datasets": ["batik"],
+            "exclude": false
+        },
+        {
+            "name": "DOOP",
+            "path": "zxing.dl",
+            "dataset_dir": "pl/doop",
+            "datasets": ["zxing"],
+            "exclude": true
+        },
+        {
+            "name": "DOOP",
+            "path": "biojava.dl",
+            "dataset_dir": "pl/doop",
+            "datasets": ["biojava"],
+            "exclude": false
+        },
+        {
+            "name": "DOOP",
+            "path": "eclipse.dl",
+            "dataset_dir": "pl/doop",
+            "datasets": ["eclipse"],
+            "exclude": true
+        },
+        {
+            "name": "SG",
+            "path": "sg.dl",
+            "dataset_dir": "graph-traverse",
+            "datasets": ["G10K-0.001", "G5K-0.001"],
+            "exclude": true
+        },
+        {
+            "name": "TC",
+            "path": "tc.dl",
+            "dataset_dir": "graph-traverse",
+            "datasets": ["G10K-0.001", "G5K-0.001"],
+            "exclude": true
+        },
+        {
+            "name": "Dyck",
+            "path": "dyck.dl",
+            "dataset_dir": "graph-traverse",
+            "datasets": ["kernel", "postgre"],
+            "exclude": true
+        },
+        {
+            "name": "Reach",
+            "path": "reach.dl",
+            "dataset_dir": "graph-reach",
+            "datasets": ["livejournal"],
+            "exclude": true
+        },
+        {
+            "name": "Bipartite",
+            "path": "bipartite.dl",
+            "dataset_dir": "graph-reach",
+            "datasets": ["yelp", "netflix", "mind"],
+            "exclude": true
+        },
+        {
+            "name": "Diamond",
+            "path": "diamond.dl",
+            "dataset_dir": "graph-reach",
+            "datasets": ["livejournal"],
+            "exclude": true
+        },
+        {
+            "name": "CC",
+            "path": "cc.dl",
+            "dataset_dir": "graph-traverse",
+            "datasets": ["livejournal", "orkut", "twitter"],
+            "exclude": true
+        },
+        {
+            "name": "Andersen",
+            "path": "andersen.dl",
+            "alt_plans": [1, 2, 3],
+            "dataset_dir": "pl/andersen",
+            "datasets": ["500000", "1000000"],
+            "exclude": false
+        },
+        {
+            "name": "CSDA",
+            "path": "csda.dl",
+            "dataset_dir": "pl/csda",
+            "datasets": ["linux"],
+            "exclude": true
+        },
+        {
+            "name": "CSPA",
+            "path": "cspa.dl",
+            "dataset_dir": "pl/cspa",
+            "datasets": ["linux"],
+            "exclude": true
+        },
+        {
+            "name": "Galen",
+            "path": "galen.dl",
+            "dataset_dir": "misc",
+            "datasets": ["galen"],
+            "exclude": true
+        },
+        {
+            "name": "Borrow",
+            "path": "borrow.dl",
+            "dataset_dir": "pl",
+            "datasets": ["borrow"],
+            "exclude": true
+        },
+        {
+            "name": "CRDT",
+            "path": "crdt.dl",
+            "dataset_dir": "pl",
+            "datasets": ["crdt"],
+            "exclude": true
+        },
+        {
+            "name": "CRDTslow",
+            "path": "crdtslow.dl",
+            "dataset_dir": "pl",
+            "datasets": ["crdt"],
+            "exclude": true
+        },
+        {
+            "name": "DDISASM",
+            "path": "ddisasm/cvc5.dl",
+            "dataset_dir": "pl",
+            "datasets": ["cvc5", "z3"],
+            "exclude": true
+        }
+    ]  
+}

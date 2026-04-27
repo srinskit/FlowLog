@@ -67,8 +67,8 @@ pub struct Config {
 
     /// Number of times a target relation is filtered by a filtering relation
     /// in approximate SIP. Only effective when SIP approximate is enabled.
-    #[arg(long, default_value = "1")]
-    pub sip_approx_rounds: u32,
+    #[arg(long, default_value = "10")]
+    pub sip_approx_width: i32,
 
     /// Intern string columns as compact integer keys at load time for faster
     /// joins, hashing, and lower memory usage. Recommended when the majority
@@ -234,8 +234,8 @@ impl Config {
     }
 
     /// Number of times a target relation is filtered in approximate SIP.
-    pub fn sip_approx_rounds(&self) -> u32 {
-        self.sip_approx_rounds
+    pub fn sip_approx_width(&self) -> i32 {
+        self.sip_approx_width
     }
 
     /// Whether string interning is enabled.
